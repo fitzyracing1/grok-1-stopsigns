@@ -603,3 +603,36 @@ def sample_from_model(server, prompt, max_len, temperature):
         max_len=max_len,
     )
     return server.send(inp)
+
+
+# Added 2026 by fitzyracing1 (grok-1-stopsigns): stop-sign speculative decoding hook.
+def make_stop_sign_models(
+    inference_runner: "InferenceRunner",
+    driver_layers: int = 8,
+    pad_len: int = 1024,
+):
+    """Build (driver, checker) greedy oracles for stop-sign decoding from a loaded runner.
+
+    The checker is the loaded model. The driver is the same model truncated to its first
+    ``driver_layers`` decoder layers (same architecture, same embeddings and tokenizer), so
+    no separate draft checkpoint is needed. Call after ``inference_runner.initialize()``.
+    Untested at full Grok-1 size (needs ~8 large GPUs); see README "Stop signs".
+    """
+    import dataclasses
+
+    from stop_signs import GrokGreedyLM, truncate_params
+
+    runner = inference_runner.runner
+    params = inference_runner.params
+    params = getattr(params, "params", params)
+    tok = inference_runner.tokenizer
+    decode = tok.id_to_piece
+    checker = GrokGreedyLM(runner.model, params, runner.mesh, pad_len=pad_len, decode=decode)
+    driver_cfg = dataclasses.replace(
+        runner.model, model=dataclasses.replace(runner.model.model, num_layers=driver_layers)
+    )
+    driver = GrokGreedyLM(
+        driver_cfg, truncate_params(params, driver_layers), runner.mesh, pad_len=pad_len,
+        decode=decode,
+    )
+    return driver, checker

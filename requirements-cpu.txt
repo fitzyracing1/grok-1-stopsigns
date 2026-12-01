@@ -1,0 +1,6 @@
+# CPU-only deps for the stop-sign tests and benchmark (no GPU, no checkpoint).
+dm_haiku==0.0.12
+jax[cpu]==0.4.25
+numpy==1.26.4
+sentencepiece==0.2.0
+pytest
